@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -42,6 +43,13 @@ button {
   color: white;
   border: none;
 }
+button:disabled {
+  opacity: 0.5;
+}
+.secondary {
+  background: #edf0e9;
+  color: #354438;
+}
 small { color: #788475; }
 </style>
 </head>
@@ -49,7 +57,7 @@ small { color: #788475; }
 <main>
 <h1>Hôm Beauty</h1>
 <p>Cuốn sổ tay kinh doanh</p>
-<small>POC 01 - Phiên bản thử nghiệm 0.2</small>
+<small>POC 01 - Phiên bản thử nghiệm 0.3</small>
 
 <div class="card">
 <h3>Kiểm tra lưu trữ</h3>
@@ -67,6 +75,24 @@ min="1" step="1">
 </div>
 
 <div class="card">
+<h3>Sao lưu và khôi phục</h3>
+<button id="backup" disabled>
+Xuất file sao lưu
+</button>
+<button id="restore" class="secondary" disabled>
+Khôi phục từ file
+</button>
+<input id="file" type="file"
+accept=".json,application/json" hidden>
+<p id="backupStatus">
+Chưa thực hiện sao lưu.
+</p>
+<small>
+Khôi phục sẽ thay thế toàn bộ dữ liệu hiện tại.
+</small>
+</div>
+
+<div class="card">
 <small>Trạng thái ứng dụng</small>
 <p id="network">Đang kiểm tra kết nối...</p>
 <p id="offline">Đang thiết lập ngoại tuyến...</p>
@@ -81,6 +107,12 @@ const el = id => document.getElementById(id);
 const money = n => n.toLocaleString("vi-VN") + " đ";
 const request = indexedDB.open("HomBeautyPOC", 1);
 
+function setBusy(busy) {
+  ["save", "backup", "restore"].forEach(id => {
+    el(id).disabled = busy;
+  });
+}
+
 request.onupgradeneeded = event => {
   event.target.result.createObjectStore(
     "transactions",
@@ -90,40 +122,47 @@ request.onupgradeneeded = event => {
 
 request.onsuccess = event => {
   db = event.target.result;
-  el("status").textContent = "Cơ sở dữ liệu đã sẵn sàng.";
-  el("save").disabled = false;
+  el("status").textContent =
+    "Cơ sở dữ liệu đã sẵn sàng.";
+  setBusy(false);
   render();
 };
 
 request.onerror = () => {
-  el("status").textContent = "Không thể mở cơ sở dữ liệu.";
+  el("status").textContent =
+    "Không thể mở cơ sở dữ liệu.";
 };
 
 el("save").onclick = () => {
   const amount = Number(el("amount").value);
+
   if (!Number.isSafeInteger(amount) || amount <= 0) {
     alert("Vui lòng nhập số tiền hợp lệ.");
     return;
   }
 
-  const tx = db.transaction("transactions", "readwrite");
+  setBusy(true);
+
+  const tx = db.transaction(
+    "transactions", "readwrite"
+  );
+
   tx.objectStore("transactions").add({
     amount: amount,
     date: new Date().toISOString()
   });
 
-  el("save").disabled = true;
-
   tx.oncomplete = () => {
     el("amount").value = "";
-    el("status").textContent = "Đã lưu thành công!";
-    el("save").disabled = false;
+    el("status").textContent =
+      "Đã lưu thành công!";
+    setBusy(false);
     render();
   };
 
   tx.onabort = () => {
     el("status").textContent = "Lưu thất bại.";
-    el("save").disabled = false;
+    setBusy(false);
   };
 };
 
@@ -133,20 +172,208 @@ function render() {
 
   req.onsuccess = () => {
     const rows = req.result;
+
     el("total").textContent = money(
       rows.reduce((sum, row) => sum + row.amount, 0)
     );
+
     el("history").replaceChildren();
 
     rows.reverse().forEach(row => {
       const p = document.createElement("p");
+
       p.textContent =
         new Date(row.date).toLocaleDateString("vi-VN")
         + " — " + money(row.amount);
+
       el("history").appendChild(p);
     });
   };
+
+  req.onerror = () => {
+    el("status").textContent =
+      "Không thể đọc dữ liệu.";
+  };
 }
+
+el("backup").onclick = () => {
+  setBusy(true);
+
+  const req = db.transaction("transactions")
+    .objectStore("transactions").getAll();
+
+  req.onsuccess = async () => {
+    try {
+      const backup = {
+        app: "HomBeautyPOC",
+        schemaVersion: 1,
+        exportedAt: new Date().toISOString(),
+        transactions: req.result
+      };
+
+      const content = JSON.stringify(
+        backup, null, 2
+      );
+
+      const filename =
+        "HomBeauty-backup-" +
+        new Date().toISOString()
+          .replace(/[:.]/g, "-") +
+        ".json";
+
+      const file = new File(
+        [content],
+        filename,
+        {type: "application/json"}
+      );
+
+      if (
+        navigator.canShare &&
+        navigator.canShare({files: [file]})
+      ) {
+        await navigator.share({
+          files: [file]
+        });
+
+        el("backupStatus").textContent =
+          "Đã chia sẻ file sao lưu. Kiểm tra trong Tệp.";
+      } else {
+        const url = URL.createObjectURL(file);
+        const a = document.createElement("a");
+
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+
+        setTimeout(() => {
+          URL.revokeObjectURL(url);
+        }, 60000);
+
+        el("backupStatus").textContent =
+          "Đã yêu cầu tải file. Kiểm tra trong Tệp.";
+      }
+    } catch (error) {
+      el("backupStatus").textContent =
+        error.name === "AbortError"
+        ? "Đã hủy xuất file."
+        : "Không thể xuất file sao lưu.";
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  req.onerror = () => {
+    el("backupStatus").textContent =
+      "Không thể đọc dữ liệu sao lưu.";
+    setBusy(false);
+  };
+};
+
+el("restore").onclick = () => {
+  el("file").click();
+};
+
+el("file").onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  setBusy(true);
+
+  try {
+    const data = JSON.parse(await file.text());
+
+    if (
+      !data ||
+      data.app !== "HomBeautyPOC" ||
+      data.schemaVersion !== 1 ||
+      !Array.isArray(data.transactions)
+    ) {
+      throw new Error("File không đúng định dạng.");
+    }
+
+    const rows = data.transactions;
+    const ids = new Set();
+    let total = 0;
+
+    for (const row of rows) {
+      if (
+        !row ||
+        !Number.isSafeInteger(row.id) ||
+        row.id <= 0 ||
+        ids.has(row.id) ||
+        !Number.isSafeInteger(row.amount) ||
+        row.amount <= 0 ||
+        typeof row.date !== "string" ||
+        !Number.isFinite(Date.parse(row.date))
+      ) {
+        throw new Error("Dữ liệu không hợp lệ.");
+      }
+
+      ids.add(row.id);
+      total += row.amount;
+
+      if (!Number.isSafeInteger(total)) {
+        throw new Error("Tổng tiền không hợp lệ.");
+      }
+    }
+
+    const accepted = confirm(
+      "File có " + rows.length + " giao dịch.\n" +
+      "Tổng tiền: " + money(total) + "\n\n" +
+      "Toàn bộ dữ liệu hiện tại sẽ bị thay thế.\n" +
+      "Bạn có chắc chắn muốn khôi phục?"
+    );
+
+    if (!accepted) {
+      el("backupStatus").textContent =
+        "Đã hủy khôi phục.";
+      return;
+    }
+
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(
+        "transactions", "readwrite"
+      );
+
+      const store = tx.objectStore("transactions");
+
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(
+        new Error("Khôi phục thất bại.")
+      );
+
+      try {
+        store.clear();
+
+        rows.forEach(row => {
+          store.add({
+            id: row.id,
+            amount: row.amount,
+            date: row.date
+          });
+        });
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+
+    el("backupStatus").textContent =
+      "Đã khôi phục thành công " +
+      rows.length + " giao dịch.";
+
+    render();
+
+  } catch (error) {
+    el("backupStatus").textContent =
+      "Không khôi phục: " + error.message;
+  } finally {
+    el("file").value = "";
+    setBusy(false);
+  }
+};
 
 function updateNetwork() {
   el("network").textContent = navigator.onLine
