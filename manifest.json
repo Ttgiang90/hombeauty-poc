@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "Hôm Beauty",
+  "short_name": "Hôm Beauty",
+  "description": "Cuốn sổ tay kinh doanh",
+  "lang": "vi",
+  "start_url": "./?v=1",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f6f0",
+  "theme_color": "#819575"
+}
