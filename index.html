@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#819575">
+<title>Hôm Beauty - POC 01</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  font-family: -apple-system, sans-serif;
+  background: #f5f6f0;
+  color: #354438;
+  margin: 0;
+  padding: 24px;
+}
+main {
+  max-width: 480px;
+  margin: auto;
+}
+h1 { font-family: Georgia, serif; }
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 18px;
+  margin: 16px 0;
+}
+input, button {
+  width: 100%;
+  padding: 14px;
+  margin-top: 10px;
+  border-radius: 12px;
+  font-size: 16px;
+}
+input {
+  border: 1px solid #d5dbd1;
+}
+button {
+  background: #819575;
+  color: white;
+  border: none;
+}
+small { color: #788475; }
+</style>
+</head>
+<body>
+<main>
+<h1>Hôm Beauty</h1>
+<p>Cuốn sổ tay kinh doanh</p>
+<small>POC 01 - Phiên bản thử nghiệm 0.1</small>
+
+<div class="card">
+<h3>Kiểm tra lưu trữ</h3>
+<input id="amount" type="number"
+placeholder="Nhập số tiền thử nghiệm"
+min="1" step="1">
+<button id="save" disabled>Lưu giao dịch</button>
+<p id="status">Đang mở cơ sở dữ liệu...</p>
+</div>
+
+<div class="card">
+<small>Tổng doanh thu thử nghiệm</small>
+<h2 id="total">0 đ</h2>
+<div id="history"></div>
+</div>
+
+<small>Chỉ sử dụng dữ liệu giả định.</small>
+</main>
+
+<script>
+let db;
+const el = id => document.getElementById(id);
+const money = n => n.toLocaleString("vi-VN") + " đ";
+const request = indexedDB.open("HomBeautyPOC", 1);
+
+request.onupgradeneeded = event => {
+  event.target.result.createObjectStore(
+    "transactions",
+    {keyPath: "id", autoIncrement: true}
+  );
+};
+
+request.onsuccess = event => {
+  db = event.target.result;
+  el("status").textContent = "Cơ sở dữ liệu đã sẵn sàng.";
+  el("save").disabled = false;
+  render();
+};
+
+request.onerror = () => {
+  el("status").textContent = "Không thể mở cơ sở dữ liệu.";
+};
+
+el("save").onclick = () => {
+  const amount = Number(el("amount").value);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    alert("Vui lòng nhập số tiền hợp lệ.");
+    return;
+  }
+
+  const tx = db.transaction("transactions", "readwrite");
+  tx.objectStore("transactions").add({
+    amount: amount,
+    date: new Date().toISOString()
+  });
+
+  el("save").disabled = true;
+
+  tx.oncomplete = () => {
+    el("amount").value = "";
+    el("status").textContent = "Đã lưu thành công!";
+    el("save").disabled = false;
+    render();
+  };
+
+  tx.onabort = () => {
+    el("status").textContent = "Lưu thất bại.";
+    el("save").disabled = false;
+  };
+};
+
+function render() {
+  const req = db.transaction("transactions")
+    .objectStore("transactions").getAll();
+
+  req.onsuccess = () => {
+    const rows = req.result;
+    el("total").textContent = money(
+      rows.reduce((sum, row) => sum + row.amount, 0)
+    );
+    el("history").replaceChildren();
+
+    rows.reverse().forEach(row => {
+      const p = document.createElement("p");
+      p.textContent =
+        new Date(row.date).toLocaleDateString("vi-VN")
+        + " — " + money(row.amount);
+      el("history").appendChild(p);
+    });
+  };
+}
+</script>
+</body>
+</html>
