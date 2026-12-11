@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#819575">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.json">
 <title>Hôm Beauty - POC 01</title>
 <style>
 * { box-sizing: border-box; }
@@ -47,7 +49,7 @@ small { color: #788475; }
 <main>
 <h1>Hôm Beauty</h1>
 <p>Cuốn sổ tay kinh doanh</p>
-<small>POC 01 - Phiên bản thử nghiệm 0.1</small>
+<small>POC 01 - Phiên bản thử nghiệm 0.2</small>
 
 <div class="card">
 <h3>Kiểm tra lưu trữ</h3>
@@ -62,6 +64,12 @@ min="1" step="1">
 <small>Tổng doanh thu thử nghiệm</small>
 <h2 id="total">0 đ</h2>
 <div id="history"></div>
+</div>
+
+<div class="card">
+<small>Trạng thái ứng dụng</small>
+<p id="network">Đang kiểm tra kết nối...</p>
+<p id="offline">Đang thiết lập ngoại tuyến...</p>
 </div>
 
 <small>Chỉ sử dụng dữ liệu giả định.</small>
@@ -138,6 +146,32 @@ function render() {
       el("history").appendChild(p);
     });
   };
+}
+
+function updateNetwork() {
+  el("network").textContent = navigator.onLine
+    ? "Có kết nối mạng"
+    : "Đang ngoại tuyến";
+}
+
+window.addEventListener("online", updateNetwork);
+window.addEventListener("offline", updateNetwork);
+updateNetwork();
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js")
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      el("offline").textContent =
+        "Service Worker đã sẵn sàng";
+    })
+    .catch(() => {
+      el("offline").textContent =
+        "Thiết lập ngoại tuyến thất bại";
+    });
+} else {
+  el("offline").textContent =
+    "Trình duyệt không hỗ trợ Service Worker";
 }
 </script>
 </body>
