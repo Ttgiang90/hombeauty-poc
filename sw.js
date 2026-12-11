@@ -1,10 +1,13 @@
-const CACHE = "hombeauty-poc-v1";
+const CACHE = "hombeauty-poc-v3";
 const HOME = new URL("./index.html", self.location).href;
 
 self.addEventListener("install", event => {
   event.waitUntil(
     caches.open(CACHE).then(cache =>
-      cache.addAll(["./index.html", "./manifest.json"])
+      cache.addAll([
+        new Request("./index.html", {cache: "reload"}),
+        new Request("./manifest.json", {cache: "reload"})
+      ])
     ).then(() => self.skipWaiting())
   );
 });
@@ -27,17 +30,28 @@ self.addEventListener("fetch", event => {
   if (event.request.mode === "navigate") {
     event.respondWith(
       fetch(event.request, {cache: "no-store"})
-        .then(response => {
+        .then(async response => {
           if (response.ok) {
             const copy = response.clone();
-            return caches.open(CACHE).then(cache =>
-              cache.put(HOME, copy)
-            ).then(() => response);
+            try {
+              const cache = await caches.open(CACHE);
+              await cache.put(HOME, copy);
+            } catch (error) {
+              console.error(error);
+            }
+            return response;
           }
-          return caches.match(HOME)
-            .then(saved => saved || response);
+          return (await caches.match(HOME)) || response;
         })
-        .catch(() => caches.match(HOME))
+        .catch(async () =>
+          (await caches.match(HOME)) ||
+          new Response("Không thể mở ứng dụng ngoại tuyến.", {
+            status: 503,
+            headers: {
+              "Content-Type": "text/plain; charset=utf-8"
+            }
+          })
+        )
     );
   }
 });
